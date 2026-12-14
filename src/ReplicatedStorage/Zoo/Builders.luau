@@ -782,12 +782,22 @@ function Builders.ApplyWeatherMutation(model, id)
 	model:SetAttribute("WeatherMutations", list and (list .. "," .. id) or id)
 end
 
+-- quantas juntas o modelo tem: o cliente só começa a animar quando todas chegaram
+local function markJoints(model)
+	local n = 0
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("Weld") and d.Name:sub(-5) == "Joint" then n += 1 end
+	end
+	model:SetAttribute("JointCount", n)
+end
+
 function Builders.Animal(speciesId, rarity, mutation)
 	local sculpt = Sculpts[speciesId]
 	if sculpt then
 		local model = sculpt().model
 		local _, size = model:GetBoundingBox()
 		model:SetAttribute("Radius", math.max(size.X, size.Z) * 0.4)
+		markJoints(model)
 		Builders.ApplyVariant(model, rarity, mutation)
 		return model
 	end
@@ -812,6 +822,7 @@ function Builders.Animal(speciesId, rarity, mutation)
 		radius = math.max(A.body.X / 2, A.body.Z / 2 + A.head.Z - 0.35 + A.muzzle.Z)
 	end
 	model:SetAttribute("Radius", radius)
+	markJoints(model)
 	Builders.ApplyVariant(model, rarity, mutation)
 	return model
 end

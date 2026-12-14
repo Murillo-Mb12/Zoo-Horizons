@@ -28,10 +28,13 @@ local function quadHead(S, A, hc)
 	local eyeY = snoutTop + es / 2 + 0.07
 	local ex = h.X * (A.eyeSpread or 0.25)
 	S:mirrorX("Eye", V(es, es, 0.06), hc * CFrame.new(ex, eyeY, front - 0.03), DARK, "detail")
-	S:mirrorX("Brow", V(es + 0.16, 0.14, 0.22), hc * CFrame.new(ex, eyeY + es / 2 + 0.08, front - 0.06), A.brow or A.shade, "main")
+	S:mirrorX("Brow", V(es + (A.browW or 0.16), A.browH or 0.14, 0.22), hc * CFrame.new(ex, eyeY + es / 2 + 0.08, front - 0.06), A.brow or A.shade, "main")
 	S:mirrorX("Cheek", V(0.06, s.Y * 0.6, s.Z * 0.6), snoutCF * CFrame.new(s.X / 2 + 0.025, -s.Y * 0.05, 0.05), A.cheek or shade(muzzle, 0.1), "detail")
 	local e = A.ear
-	local earCF = hc * CFrame.new(h.X / 2 - e.X / 2 + 0.04, h.Y / 2 + e.Y / 2 - 0.06, A.earZ or h.Z * 0.1)
+	if not e then return end
+	local earCF = A.earSide
+		and hc * CFrame.new(h.X / 2 + e.X / 2 - 0.04, h.Y * 0.08, A.earZ or h.Z * 0.1)
+		or hc * CFrame.new(h.X / 2 - e.X / 2 + 0.04, h.Y / 2 + e.Y / 2 - 0.06, A.earZ or h.Z * 0.1)
 	S:mirrorX("Ear", e, earCF, A.earColor or A.primary, "main")
 	S:mirrorX("EarInner", V(e.X * 0.55, e.Y * 0.6, 0.05), earCF * CFrame.new(0, -e.Y * 0.08, -e.Z / 2 - 0.02), A.earInner or A.secondary, "detail")
 end
@@ -47,16 +50,23 @@ local function quadruped(name, A)
 	local c, hp, L, lw = A.chest, A.hips, A.leg, A.legW
 	local T = c.Z + hp.Z - 0.3
 	local zc, zh = -T / 2 + c.Z / 2, T / 2 - hp.Z / 2
-	local yc, yh = L + c.Y / 2 - 0.15, L + hp.Y / 2 - 0.15
+	local fr = A.frontRaise or 0 -- peito mais alto que o quadril (braços longos do gorila)
+	local yc, yh = L + fr + c.Y / 2 - 0.15, L + hp.Y / 2 - 0.15
 	local chest, hips = CFrame.new(0, yc, zc), CFrame.new(0, yh, zh)
 	-- Tronco: peito largo + quadril mais estreito, barriga clara, costas e ombros em degraus
 	S:part("Body", c, chest, A.primary, "main")
 	S:part("Hips", hp, hips, A.primary, "main")
 	S:part("Belly", V(math.min(c.X, hp.X) * 0.62, 0.1, T * 0.7), CFrame.new(0, L - 0.19, 0), A.belly or A.secondary, "detail")
-	VS.addSteppedPlate(S, "BackPlate", chest * CFrame.new(0, c.Y / 2, 0.08), V(c.X * 0.78, 0.12, c.Z * 0.72), { A.shade, shade(A.primary, 0.08) }, 2)
-	VS.addSteppedPlate(S, "BackPlate", hips * CFrame.new(0, hp.Y / 2, -0.05), V(hp.X * 0.72, 0.1, hp.Z * 0.66), { A.shade }, 1)
-	S:mirrorX("Shoulder", V(0.1, c.Y * 0.46, c.Z * 0.5), chest * CFrame.new(c.X / 2 + 0.04, c.Y * 0.1, -c.Z * 0.08), A.shade, "detail")
-	S:mirrorX("Haunch", V(0.1, hp.Y * 0.46, hp.Z * 0.5), hips * CFrame.new(hp.X / 2 + 0.04, hp.Y * 0.08, hp.Z * 0.05), A.shade, "detail")
+	if not A.noBackPlates then
+		if not A.noChestPlate then
+			VS.addSteppedPlate(S, "BackPlate", chest * CFrame.new(0, c.Y / 2, 0.08), V(c.X * 0.78, 0.12, c.Z * 0.72), { A.shade, shade(A.primary, 0.08) }, 2)
+		end
+		VS.addSteppedPlate(S, "BackPlate", hips * CFrame.new(0, hp.Y / 2, -0.05), V(hp.X * 0.72, 0.1, hp.Z * 0.66), { A.shade }, 1)
+	end
+	if not A.noSidePlates then
+		S:mirrorX("Shoulder", V(0.1, c.Y * 0.46, c.Z * 0.5), chest * CFrame.new(c.X / 2 + 0.04, c.Y * 0.1, -c.Z * 0.08), A.shade, "detail")
+		S:mirrorX("Haunch", V(0.1, hp.Y * 0.46, hp.Z * 0.5), hips * CFrame.new(hp.X / 2 + 0.04, hp.Y * 0.08, hp.Z * 0.05), A.shade, "detail")
+	end
 	-- Pernas com pata e 3 dedos
 	local rw = lw * (A.rearScale or 1.08)
 	local fx, rx = c.X / 2 - lw / 2 - 0.06, hp.X / 2 - rw / 2 - 0.06
@@ -64,10 +74,17 @@ local function quadruped(name, A)
 		{ "LegFL", -fx, zc - c.Z * 0.12, true, lw }, { "LegFR", fx, zc - c.Z * 0.12, true, lw },
 		{ "LegBL", -rx, zh + hp.Z * 0.14, false, rw }, { "LegBR", rx, zh + hp.Z * 0.14, false, rw },
 	}) do
+		local top = l[4] and L + fr or L
 		VS.buildClawedLeg(S, {
-			name = l[1], top = V(l[2], L, l[3]), width = l[5], front = l[4],
+			name = l[1], top = V(l[2], top, l[3]), width = l[5], front = l[4], hoof = A.hoof, toes = A.toes,
 			color = A.legColor or A.primary, thigh = A.thighColor or A.primary, paw = A.paw or A.legColor or A.primary, claw = A.claw,
 		})
+		-- faixas na canela (listras da zebra), presas à perna
+		if A.legBands then
+			for _, f in ipairs(A.legBands.at) do
+				S:part("Stripe", V(l[5] + 0.06, 0.1, l[5] + 0.06), CFrame.new(l[2], top * f, l[3]), A.legBands.color, "detail")
+			end
+		end
 	end
 	-- Pescoço: bloco inclinado ligando o alto do peito à nuca
 	local h = A.head
@@ -95,7 +112,10 @@ local function quadruped(name, A)
 		})
 	end
 	S:use("Hip")
-	if A.extra then A.extra(S, A, { chest = chest, hips = hips, c = c, hp = hp, yc = yc, yh = yh, zc = zc, zh = zh, hc = hc, p0 = p0 }) end
+	if A.extra then
+		A.extra(S, A, { chest = chest, hips = hips, c = c, hp = hp, yc = yc, yh = yh, zc = zc, zh = zh, hc = hc, p0 = p0, T = T, L = L,
+			neckCF = neckCF, nk = nk, neckLen = neckLen })
+	end
 	return S
 end
 
@@ -450,5 +470,228 @@ Sculpts.Phoenix = function()
 	S:use("Hip")
 	return S
 end
+
+-- ZEBRA ---------------------------------------------------------------------------------------
+-- Blueprint (~75): tronco 5 (Body, Hips, Belly + listra dorsal x2; sem placas, as listras vestem o corpo),
+-- listras do tronco x6, pernas 4 x (Thigh, Shin, Paw, Hoof) + 8 faixas nas canelas, pescoço 2 + crina x4
+-- + listras do pescoço x2, cabeça 15 + topete + listras laterais x6, cauda fina 3 + tufo.
+local ZK = RGB(30, 30, 34)
+local ZEBRA = {
+	chest = V(2.1, 1.7, 1.6), hips = V(2.0, 1.6, 1.5), leg = 1.05, legW = 0.5, rearScale = 1.05,
+	head = V(1.15, 1.3, 1.5), snout = V(0.95, 0.7, 0.75), ear = V(0.24, 0.55, 0.14),
+	neck = V(0.85, 1.05, 0.5), headLift = 0.55, headFwd = 0.35,
+	primary = RGB(250, 250, 248), secondary = RGB(222, 222, 228), shade = RGB(232, 232, 236), belly = RGB(240, 240, 244),
+	muzzle = RGB(70, 70, 78), nose = ZK, brow = RGB(60, 60, 66), earInner = RGB(70, 70, 78), claw = ZK, paw = RGB(48, 48, 54),
+	hoof = true, toes = 1, noBackPlates = true, noSidePlates = true,
+	legBands = { color = ZK, at = { 0.27, 0.43 } },
+	tail = { segments = 3, size = V(0.16, 0.16, 0.5), taper = 0.95, start = rad(62), tip = { size = V(0.3, 0.45, 0.3), color = ZK } },
+	extraHead = function(S, A, hc)
+		local h = A.head
+		S:part("Forelock", V(0.22, 0.3, 0.32), hc * CFrame.new(0, h.Y / 2 + 0.12, h.Z * 0.18), ZK, "main")
+		for _, y in ipairs({ 0.32, 0.08, -0.16 }) do
+			S:mirrorX("Stripe", V(0.04, 0.08, h.Z * 0.55), hc * CFrame.new(h.X / 2 + 0.02, y, h.Z * 0.08), ZK, "detail")
+		end
+	end,
+	extra = function(S, A, k)
+		-- listras: faixas finas que abraçam peito e quadril (aparecem nos lados, em cima e embaixo)
+		for _, blk in ipairs({ { k.chest, k.c, { -0.32, -0.02, 0.28 } }, { k.hips, k.hp, { -0.25, 0.08, 0.38 } } }) do
+			local cf, sz = blk[1], blk[2]
+			for i, f in ipairs(blk[3]) do
+				S:part("Stripe", V(sz.X + 0.06, sz.Y + 0.04, i % 2 == 0 and 0.16 or 0.22), cf * CFrame.new(0, 0, f * sz.Z), ZK, "detail")
+			end
+		end
+		S:part("DorsalStripe", V(0.24, 0.06, k.c.Z * 0.9), k.chest * CFrame.new(0, k.c.Y / 2 + 0.03, 0), ZK, "detail")
+		S:part("DorsalStripe", V(0.24, 0.06, k.hp.Z * 0.9), k.hips * CFrame.new(0, k.hp.Y / 2 + 0.03, 0), ZK, "detail")
+		-- crina em degraus e listras do pescoço (giram com o pescoço)
+		S:use("Neck")
+		for i, t in ipairs({ -0.36, -0.12, 0.12, 0.36 }) do
+			S:part("Crest", V(0.2, 0.34 - i * 0.03, k.neckLen * 0.22), k.neckCF * CFrame.new(0, k.nk.Y / 2 + 0.13, t * k.neckLen), ZK, "main")
+		end
+		for _, t in ipairs({ -0.2, 0.16 }) do
+			S:part("Stripe", V(k.nk.X + 0.06, k.nk.Y + 0.06, 0.18), k.neckCF * CFrame.new(0, 0, t * k.neckLen), ZK, "detail")
+		end
+		S:use("Hip")
+	end,
+}
+Sculpts.Zebra = function() return quadruped("Zebra", ZEBRA) end
+
+-- ONÇA-PINTADA (Jaguar) -----------------------------------------------------------------------
+-- Blueprint (~100): base do quadrúpede (placas laterais trocadas por rosetas) + 12 rosetas de 3 placas
+-- nas laterais (36) + 4 rosetas nas costas (12) + 4 pintas na cabeça; cauda longa com ponta escura.
+local SPOT = RGB(60, 40, 24)
+local JAGUAR = {
+	chest = V(2.0, 1.55, 1.6), hips = V(1.9, 1.45, 1.5), leg = 0.7, legW = 0.55,
+	head = V(1.45, 1.25, 1.25), snout = V(0.9, 0.55, 0.45), ear = V(0.3, 0.28, 0.16),
+	neck = V(1.0, 0.95, 0.5), headFwd = 0.3,
+	primary = RGB(240, 176, 70), secondary = RGB(252, 236, 200), shade = RGB(222, 156, 58), belly = RGB(252, 236, 200),
+	muzzle = RGB(252, 236, 200), nose = RGB(70, 44, 30), brow = RGB(200, 136, 48), earInner = SPOT, claw = RGB(250, 240, 220),
+	noSidePlates = true,
+	tail = { segments = 4, size = V(0.22, 0.22, 0.6), taper = 0.92, curve = rad(-14), start = rad(45),
+		tip = { size = V(0.3, 0.3, 0.36), color = SPOT } },
+	extraHead = function(S, A, hc)
+		local h = A.head
+		for _, o in ipairs({ { -0.3, 0.05 }, { 0.28, 0.12 }, { -0.05, 0.3 }, { 0.12, -0.05 } }) do
+			S:part("Spot", V(0.12, 0.05, 0.12), hc * CFrame.new(o[1], h.Y / 2 + 0.115, o[2]), SPOT, "detail")
+		end
+	end,
+	extra = function(S, A, k)
+		local rng = Random.new(11)
+		local rosette = { { 0, 0 }, { 0.17, 0.1 }, { 0.04, 0.24 } }
+		for _, blk in ipairs({ { k.chest, k.c }, { k.hips, k.hp } }) do
+			local cf, sz = blk[1], blk[2]
+			for _, sx in ipairs({ -1, 1 }) do
+				for i = 1, 3 do
+					local y = rng:NextNumber(-sz.Y * 0.22, sz.Y * 0.2)
+					local z = -sz.Z * 0.36 + (i - 1) * sz.Z * 0.3 + rng:NextNumber(-0.06, 0.06)
+					for _, o in ipairs(rosette) do
+						S:part("Spot", V(0.06, 0.15, 0.15), cf * CFrame.new(sx * (sz.X / 2 + 0.03), y + o[1], z + o[2]), SPOT, "detail")
+					end
+				end
+			end
+		end
+		-- rosetas em cima das placas das costas (peito: 2 camadas, quadril: 1)
+		for _, r in ipairs({ { k.chest, k.c.Y / 2 + 0.23, { -0.25, 0.2 } }, { k.hips, k.hp.Y / 2 + 0.12, { -0.3, 0.15 } } }) do
+			for _, x in ipairs(r[3]) do
+				for _, o in ipairs(rosette) do
+					S:part("Spot", V(0.15, 0.05, 0.15), r[1] * CFrame.new(x + o[2] * 0.6, r[2], o[1] - 0.05), SPOT, "detail")
+				end
+			end
+		end
+	end,
+}
+Sculpts.Jaguar = function() return quadruped("Jaguar", JAGUAR) end
+
+-- GORILA --------------------------------------------------------------------------------------
+-- Blueprint (~65): peito largo e alto sobre braços longos (andar nos nós dos dedos), quadril menor,
+-- costas prateadas em 2 degraus, peitorais x2, cabeça com sobrancelha pesada, crista em degraus e
+-- orelhas na lateral; 4 pernas com 3 nós dos dedos cada; sem cauda.
+local GORILLA = {
+	chest = V(2.9, 2.3, 1.9), hips = V(2.3, 1.8, 1.5), leg = 0.8, legW = 0.85, rearScale = 0.92, frontRaise = 0.6,
+	head = V(1.6, 1.5, 1.4), snout = V(1.15, 0.7, 0.45), ear = V(0.2, 0.34, 0.16), earSide = true, earZ = 0.1,
+	neck = V(1.3, 1.1, 0.4), headLift = -0.25, headFwd = 0.38, eyeSize = 0.18, browW = 0.36, browH = 0.2,
+	primary = RGB(52, 50, 56), secondary = RGB(110, 104, 110), shade = RGB(40, 38, 44), belly = RGB(84, 80, 88),
+	muzzle = RGB(96, 86, 90), nose = RGB(30, 28, 32), brow = RGB(28, 26, 30), earInner = RGB(96, 86, 90),
+	claw = RGB(90, 84, 90), paw = RGB(70, 66, 72),
+	extraHead = function(S, A, hc)
+		local h = A.head
+		VS.addSteppedPlate(S, "Crest", hc * CFrame.new(0, h.Y / 2, h.Z * 0.12), V(h.X * 0.5, 0.14, h.Z * 0.62), { A.shade, A.primary }, 2)
+	end,
+	extra = function(S, A, k)
+		VS.addSteppedPlate(S, "Silverback", k.hips * CFrame.new(0, k.hp.Y / 2 + 0.09, 0), V(k.hp.X * 0.62, 0.1, k.hp.Z * 0.6), { RGB(150, 150, 158), RGB(176, 176, 184) }, 2)
+		S:part("Silverback", V(k.c.X * 0.5, 0.08, k.c.Z * 0.3), k.chest * CFrame.new(0, k.c.Y / 2 + 0.2, k.c.Z * 0.3), RGB(150, 150, 158), "main")
+		S:mirrorX("Pec", V(k.c.X * 0.3, k.c.Y * 0.34, 0.08), k.chest * CFrame.new(k.c.X * 0.19, k.c.Y * 0.06, -k.c.Z / 2 - 0.04), RGB(70, 66, 74), "detail")
+	end,
+}
+Sculpts.Gorilla = function() return quadruped("Gorilla", GORILLA) end
+
+-- PANDA ---------------------------------------------------------------------------------------
+-- Blueprint (~62): base do quadrúpede com pernas, orelhas e faixa dos ombros pretas, manchas dos
+-- olhos x2, focinho branco e cauda curta.
+local BLACK2 = RGB(34, 34, 38)
+local PANDA = {
+	chest = V(2.6, 2.1, 1.6), hips = V(2.5, 2.0, 1.6), leg = 0.8, legW = 0.85,
+	head = V(1.9, 1.7, 1.6), snout = V(0.95, 0.6, 0.5), ear = V(0.45, 0.42, 0.2), eyeSize = 0.18,
+	neck = V(1.3, 1.1, 0.4), headFwd = 0.3,
+	primary = RGB(245, 245, 240), secondary = RGB(226, 226, 220), shade = RGB(232, 232, 226), belly = RGB(232, 232, 226),
+	muzzle = RGB(250, 250, 246), nose = BLACK2, brow = RGB(225, 225, 220), earColor = BLACK2, earInner = RGB(70, 70, 74),
+	legColor = BLACK2, thighColor = BLACK2, paw = RGB(48, 48, 52), claw = RGB(80, 80, 86),
+	noChestPlate = true, noSidePlates = true,
+	tail = { segments = 2, size = V(0.42, 0.38, 0.3), taper = 0.85, start = rad(50) },
+	extraHead = function(S, A, hc)
+		local h, s = A.head, A.snout
+		local es = A.eyeSize
+		local eyeY = -h.Y / 2 + 0.1 + s.Y + es / 2 + 0.07
+		S:mirrorX("EyePatch", V(0.5, 0.44, 0.05), hc * CFrame.new(h.X * 0.25, eyeY - 0.04, -h.Z / 2 - 0.025), BLACK2, "detail")
+	end,
+	extra = function(S, A, k)
+		-- faixa preta sobre os ombros, ligando as patas da frente
+		S:part("ShoulderBand", V(k.c.X + 0.08, k.c.Y + 0.08, k.c.Z * 0.88), k.chest * CFrame.new(0, 0, 0.02), BLACK2, "main")
+	end,
+}
+Sculpts.Panda = function() return quadruped("Panda", PANDA) end
+
+-- SALAMANDRA DE FOGO --------------------------------------------------------------------------
+-- Blueprint (~70): corpo baixo e comprido, pernas curtas com 3 dedos, cabeça achatada com
+-- sobrancelhas e babados de fogo x4, pintas brilhantes no dorso x6 e nos flancos x6, cauda achatada
+-- em 5 segmentos com crista e ponta em brasa.
+local SALA_SPOT, SALA_GLOW = RGB(255, 190, 40), RGB(255, 120, 30)
+local SALAMANDER = {
+	chest = V(1.35, 0.75, 1.55), hips = V(1.3, 0.72, 1.55), leg = 0.42, legW = 0.38, rearScale = 1.0,
+	head = V(1.15, 0.7, 1.1), snout = V(0.95, 0.32, 0.42), eyeSize = 0.18, eyeSpread = 0.3, snoutLift = 0.06, jawH = 0.14,
+	neck = V(0.85, 0.55, 0.3), headLift = -0.28, headFwd = 0.42,
+	primary = RGB(30, 30, 36), secondary = RGB(255, 150, 40), shade = RGB(44, 44, 52), belly = RGB(255, 150, 40),
+	muzzle = RGB(44, 44, 50), nose = RGB(20, 20, 24), brow = RGB(255, 170, 40), claw = SALA_SPOT,
+	noBackPlates = true, noSidePlates = true,
+	tail = { segments = 5, size = V(0.62, 0.34, 0.65), taper = 0.82, lenTaper = 0.95, start = rad(10), curve = rad(-2),
+		tip = { size = V(0.22, 0.16, 0.4), color = SALA_GLOW, style = "neon" } },
+	extraHead = function(S, A, hc)
+		local h = A.head
+		-- babados de fogo atrás das bochechas, em 2 degraus
+		S:mirrorX("Frill", V(0.08, 0.34, 0.3), hc * CFrame.new(h.X / 2 + 0.04, 0.02, h.Z * 0.22), SALA_GLOW, "detail")
+		S:mirrorX("Frill", V(0.06, 0.22, 0.22), hc * CFrame.new(h.X / 2 + 0.1, 0.06, h.Z * 0.3), SALA_SPOT, "neon")
+	end,
+	extra = function(S, A, k)
+		for _, o in ipairs({ { k.chest, k.c, -0.25, -0.25 }, { k.chest, k.c, 0.22, 0.2 }, { k.hips, k.hp, -0.2, -0.2 }, { k.hips, k.hp, 0.25, 0.25 } }) do
+			S:part("GlowSpot", V(0.34, 0.06, 0.4), o[1] * CFrame.new(o[3] * o[2].X, o[2].Y / 2 + 0.02, o[4] * o[2].Z), SALA_SPOT, "neon")
+		end
+		S:part("GlowSpot", V(0.28, 0.06, 0.3), k.chest * CFrame.new(0, k.c.Y / 2 + 0.02, 0.05), SALA_GLOW, "neon")
+		S:part("GlowSpot", V(0.28, 0.06, 0.3), k.hips * CFrame.new(0.02, k.hp.Y / 2 + 0.02, -0.02), SALA_GLOW, "neon")
+		for _, o in ipairs({ { k.chest, k.c, 0 }, { k.hips, k.hp, -0.1 }, { k.hips, k.hp, 0.3 } }) do
+			S:mirrorX("SideSpot", V(0.05, 0.2, 0.32), o[1] * CFrame.new(o[2].X / 2 + 0.025, 0.04, o[3] * o[2].Z), SALA_SPOT, "neon")
+		end
+	end,
+}
+Sculpts.Salamander = function() return quadruped("Salamander", SALAMANDER) end
+
+-- TARTARUGA DE LAVA ---------------------------------------------------------------------------
+-- Blueprint (~70): corpo baixo (sem placas, fica sob o casco), 4 pernas com garras, cabeça com
+-- sobrancelhas e sem orelhas, cauda curta. Casco voxel em degraus: aba + 3 domos (4), fendas de lava
+-- brilhantes entre os degraus (10), escudos no topo (4) e respiros laterais na aba (4).
+local SHELL = { RGB(56, 48, 46), RGB(68, 58, 54), RGB(82, 70, 64), RGB(96, 82, 74) }
+local LAVA = RGB(255, 110, 30)
+local TURTLE = {
+	chest = V(2.1, 0.95, 1.5), hips = V(2.0, 0.9, 1.5), leg = 0.52, legW = 0.6,
+	head = V(1.0, 0.85, 1.05), snout = V(0.75, 0.38, 0.4), eyeSize = 0.18, jawH = 0.16,
+	neck = V(0.7, 0.6, 0.5), headLift = -0.3, headFwd = 0.5,
+	primary = RGB(116, 94, 82), secondary = RGB(150, 120, 100), shade = RGB(92, 76, 66), belly = RGB(170, 140, 110),
+	muzzle = RGB(132, 106, 90), nose = RGB(40, 30, 28), brow = RGB(80, 64, 58), claw = RGB(60, 50, 46),
+	noBackPlates = true, noSidePlates = true,
+	tail = { segments = 2, size = V(0.36, 0.28, 0.35), taper = 0.75, start = rad(30) },
+	extra = function(S, A, k)
+		local W, D = math.max(k.c.X, k.hp.X), k.T
+		local top = k.L - 0.15 + math.max(k.c.Y, k.hp.Y)
+		local base = CFrame.new(0, top, 0)
+		-- aba + 3 domos em degraus
+		S:part("ShellRim", V(W + 0.6, 0.35, D + 0.6), base * CFrame.new(0, -0.12, 0), SHELL[1], "main")
+		local layers = { { W, 0.45, D }, { W - 0.6, 0.4, D - 0.7 }, { W - 1.2, 0.32, D - 1.4 } }
+		local y = 0.05
+		for i, l in ipairs(layers) do
+			S:part("Shell", V(l[1], l[2], l[3]), base * CFrame.new(0, y + l[2] / 2, 0), SHELL[i + 1], "main")
+			y += l[2]
+			-- fendas de lava em volta do degrau de cima (no topo deste)
+			local nx = layers[i + 1]
+			if nx then
+				local gx, gz = nx[1] / 2 + 0.14, nx[3] / 2 + 0.14
+				S:mirrorX("LavaCrack", V(0.1, 0.06, nx[3] + 0.1), base * CFrame.new(gx, y + 0.02, 0), LAVA, "neon")
+				S:part("LavaCrack", V(nx[1] + 0.38, 0.06, 0.1), base * CFrame.new(0, y + 0.02, gz), LAVA, "neon")
+				S:part("LavaCrack", V(nx[1] + 0.38, 0.06, 0.1), base * CFrame.new(0, y + 0.02, -gz), LAVA, "neon")
+			end
+		end
+		-- escudos em cima, separados por uma cruz de lava
+		local cw, cd = layers[3][1], layers[3][3]
+		for _, sx in ipairs({ -1, 1 }) do
+			for _, sz in ipairs({ -1, 1 }) do
+				S:part("Scute", V(cw * 0.42, 0.1, cd * 0.42), base * CFrame.new(sx * cw * 0.25, y + 0.04, sz * cd * 0.25), SHELL[4], "main")
+			end
+		end
+		S:part("LavaCrack", V(0.1, 0.06, cd * 0.9), base * CFrame.new(0, y + 0.02, 0), LAVA, "neon")
+		S:part("LavaCrack", V(cw * 0.9, 0.06, 0.1), base * CFrame.new(0, y + 0.02, 0), LAVA, "neon")
+		-- respiros de lava na lateral da aba
+		for _, z in ipairs({ -0.5, 0.5 }) do
+			S:mirrorX("LavaVent", V(0.06, 0.14, 0.42), base * CFrame.new((W + 0.6) / 2 + 0.03, -0.12, z * D * 0.5), LAVA, "neon")
+		end
+	end,
+}
+Sculpts.LavaTurtle = function() return quadruped("LavaTurtle", TURTLE) end
 
 return Sculpts

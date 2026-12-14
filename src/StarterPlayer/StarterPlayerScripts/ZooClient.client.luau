@@ -1840,6 +1840,9 @@ local function initAnim(m)
 			end
 		end
 	end
+	-- modelo ainda chegando do servidor: tenta de novo depois
+	local want = m:GetAttribute("JointCount")
+	if want and #joints + 1 < want then return false end
 	local body = m:FindFirstChild("Body")
 	local burst = Instance.new("ParticleEmitter")
 	burst.Name = "CelebrateBurst"
@@ -1862,11 +1865,18 @@ local function initAnim(m)
 	}
 end
 
+local animRetry = setmetatable({}, { __mode = "k" })
 local function stateFor(m)
 	local st = animStates[m]
 	if st == nil then
+		local now = os.clock()
+		if (animRetry[m] or 0) > now then return nil end
 		st = initAnim(m)
-		animStates[m] = st
+		if st then
+			animStates[m] = st
+		else
+			animRetry[m] = now + 0.5 -- modelo incompleto: tenta de novo em meio segundo
+		end
 	end
 	return st
 end

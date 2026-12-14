@@ -163,7 +163,7 @@ function VS.buildClawedLeg(S, o)
 	local tw = pawW / n
 	for i = 1, n do
 		local tx = x - pawW / 2 + tw * (i - 0.5)
-		S:part("Claw", V(tw * 0.72, pawH * 0.62, 0.16), CFrame.new(tx, pawH * 0.31, pawZ - pawD / 2 - 0.06), o.claw or VS.DARK, "detail")
+		S:part(o.hoof and "Hoof" or "Claw", V(tw * 0.72, pawH * 0.62, 0.16), CFrame.new(tx, pawH * 0.31, pawZ - pawD / 2 - 0.06), o.claw or VS.DARK, "detail")
 	end
 end
 
