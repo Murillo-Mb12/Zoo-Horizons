@@ -1,0 +1,13 @@
+# Studio
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxl.bak
+*.rbxlx.bak
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Claude Code (configurações locais)
+.claude/settings.local.json
