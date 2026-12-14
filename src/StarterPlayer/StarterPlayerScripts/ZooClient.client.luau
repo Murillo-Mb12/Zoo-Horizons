@@ -385,7 +385,7 @@ local rescueBadge = badge(rescueTab, "!")
 local animalsBadge = badge(animalsTab, "0", C.green)
 
 -- Botões da esquerda
-local side = new("Frame", { Name = "SideBar", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.5, -20), Size = UDim2.fromOffset(86, 286), Parent = gui })
+local side = new("Frame", { Name = "SideBar", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 16, 0.5, -20), Size = UDim2.fromOffset(86, 382), Parent = gui })
 list(side, false, 12)
 local function sideButton(name, icon, text, color, border)
 	local b = chunky(side, { name = name, text = "", color = color, border = border, size = UDim2.fromOffset(84, 84), radius = 14 })
@@ -396,6 +396,7 @@ end
 local statsButton = sideButton("StatsButton", "⭐", "Stats", RGB(150, 100, 230), RGB(70, 40, 130))
 local settingsButton = sideButton("SettingsButton", "⚙️", "Settings", RGB(40, 170, 190), RGB(14, 84, 100))
 local questsButton = sideButton("QuestsButton", "📜", "Quests", C.orange, C.orangeDark)
+local visitButton = sideButton("VisitButton", "🧭", "Visit", RGB(80, 170, 90), RGB(30, 90, 40))
 
 -- Dinheiro e avaliação (inferior esquerdo)
 local moneyBox = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 16, 1, -12), Size = UDim2.fromOffset(380, 84), Parent = gui })
@@ -1405,6 +1406,7 @@ animalsTab.Activated:Connect(function() openPanel("Animals") end)
 statsButton.Activated:Connect(function() openPanel("Stats") end)
 settingsButton.Activated:Connect(function() openPanel("Settings") end)
 questsButton.Activated:Connect(function() openPanel("Quests") end)
+visitButton.Activated:Connect(function() openPanel("Visit") end)
 
 ProximityPromptService.PromptTriggered:Connect(function(prompt)
 	if prompt.Name == "DecorShopPrompt" then
@@ -1481,6 +1483,11 @@ local celebrateAnimals -- definida no controlador de animação, no fim do scrip
 local expansionCelebrate -- definida na seção de expansão de lotes
 local buildZooDexView -- definida na seção de Quests/ZooDex
 Notify.OnClientEvent:Connect(function(n)
+	if n.kind == "liked" then
+		SoundManager.Play("RareAdopt")
+		toast(string.format(tr("%s liked your zoo! ❤️"), n.name or "?"), "success")
+		return
+	end
 	if n.kind == "lucky" then
 		SoundManager.Play("RareAdopt")
 		toast(string.format(tr("🍀 Lucky! You got a %s %s!"), tr(n.rarity), variantName(n.species, n.rarity, n.mutation)), "success")
@@ -2781,4 +2788,114 @@ end)()
 			end
 		end
 	end
+end)()
+
+-- Rankings (totens da praça) e Visitar Zoológicos ------------------------------------------
+;(function() -- escopo próprio (limite de 200 locais por função)
+	local HttpService = game:GetService("HttpService")
+
+	-- Totens: o servidor publica Entries/Scope como atributos; o painel é desenhado aqui, no idioma do jogador
+	local BOARD = {
+		Cash = { title = "🏆 Richest Zoos", color = RGB(255, 214, 90), value = function(v) return "💰 " .. fmt(v) end },
+		Mutations = { title = "🧬 Most Mutations", color = RGB(214, 176, 255), value = function(v) return "🧬 " .. tostring(v) end },
+	}
+	local MEDAL = { RGB(255, 214, 70), RGB(220, 224, 232), RGB(230, 150, 90) }
+	local surfaces = {}
+	local function drawBoard(totem)
+		local def = BOARD[totem.Name]
+		local screen = totem:FindFirstChild("Screen")
+		if not (def and screen) then return end
+		local sg = surfaces[totem]
+		if not sg then
+			sg = Instance.new("SurfaceGui")
+			sg.Name = "Leaderboard_" .. totem.Name
+			sg.Adornee = screen
+			sg.Face = Enum.NormalId.Front
+			sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+			sg.PixelsPerStud = 40
+			sg.LightInfluence = 0
+			sg.MaxDistance = 90
+			sg.ResetOnSpawn = false
+			sg.Parent = player:WaitForChild("PlayerGui")
+			surfaces[totem] = sg
+		end
+		sg:ClearAllChildren()
+		local entries = {}
+		pcall(function() entries = HttpService:JSONDecode(totem:GetAttribute("Entries") or "[]") end)
+		local frame = new("Frame", { BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = sg })
+		new("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingLeft = UDim.new(0, 14), PaddingRight = UDim.new(0, 14), Parent = frame })
+		outlined(frame, def.title, 34, def.color, { Size = UDim2.new(1, 0, 0, 46), TextScaled = true })
+		outlined(frame, totem:GetAttribute("Scope") == "Global" and "Global Top 10" or "Server Top 10", 20, C.white, { Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, 0, 0, 26) })
+		if #entries == 0 then
+			outlined(frame, "No zoos yet", 22, C.white, { Position = UDim2.fromOffset(0, 130), Size = UDim2.new(1, 0, 0, 30) })
+		end
+		for i, e in ipairs(entries) do
+			local y = 82 + (i - 1) * 36
+			outlined(frame, "#" .. i, 22, MEDAL[i] or C.white, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(46, 32), TextXAlignment = Enum.TextXAlignment.Left })
+			outlined(frame, tostring(e.name), 22, C.white, { Position = UDim2.fromOffset(46, y), Size = UDim2.new(1, -176, 0, 32), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd })
+			outlined(frame, def.value(tonumber(e.value) or 0), 22, def.color, { Position = UDim2.new(1, -130, 0, y), Size = UDim2.fromOffset(130, 32), TextXAlignment = Enum.TextXAlignment.Right })
+		end
+	end
+	task.spawn(function()
+		local folder = workspace:WaitForChild("Map"):WaitForChild("Leaderboards", 30)
+		if not folder then return end
+		local function hook(totem)
+			drawBoard(totem)
+			totem:GetAttributeChangedSignal("Entries"):Connect(function() drawBoard(totem) end)
+			totem:GetAttributeChangedSignal("Scope"):Connect(function() drawBoard(totem) end)
+		end
+		for _, t in ipairs(folder:GetChildren()) do hook(t) end
+		folder.ChildAdded:Connect(hook)
+		Localization.Changed:Connect(function()
+			for t in pairs(surfaces) do drawBoard(t) end
+		end)
+	end)
+
+	-- Visitar zoológicos: lista quem está no servidor, com Visitar e Curtir (1 curtida por dia por zoo)
+	local BLUE, BLUE_D = RGB(60, 140, 230), RGB(20, 70, 140)
+	local visitPanel = makePanel("Visit", "🧭 Visit Zoos", RGB(80, 170, 90), RGB(30, 90, 40), 440, 480)
+	local buildVisit
+	buildVisit = function()
+		local body = visitPanel.body
+		clear(body)
+		bodyText(body, "Visit other zoos in this server and leave a like! ❤️", 14, C.muted)
+		local others = {}
+		for _, p in ipairs(Players:GetPlayers()) do
+			if p ~= player then table.insert(others, p) end
+		end
+		table.sort(others, function(a, b) return a.DisplayName:lower() < b.DisplayName:lower() end)
+		if #others == 0 then
+			bodyText(body, "Nobody else is here yet. Invite your friends!", 16, C.ink)
+		end
+		for _, p in ipairs(others) do
+			local sec = section(body)
+			sec.Name = "Zoo_" .. p.UserId
+			bodyText(sec, string.format(tr("<b>%s's Zoo</b>  ❤️ %d"), p.DisplayName, p:GetAttribute("ZooLikes") or 0), 16, C.ink)
+			local r = row(sec, 36)
+			list(r, true, 8)
+			local visit = smallButton(r, "Visit", BLUE, BLUE_D, 130, function()
+				local res = request("Visit", { userId = p.UserId })
+				if res and res.ok then visitPanel.close() end
+			end)
+			visit.Name = "VisitZoo"
+			local liked = state and state.likesGiven and state.likesGiven[tostring(p.UserId)] == state.today
+			local like = smallButton(r, liked and "Liked ✓" or "❤️ Like", liked and C.gray or C.red, liked and C.grayDark or C.redDark, 150, function()
+				if liked then return end
+				local res = request("Like", { userId = p.UserId })
+				if res and res.ok then SoundManager.Play("Coin") end
+			end)
+			like.Name = "LikeZoo"
+		end
+	end
+	visitPanel.onOpen = buildVisit
+	local function refreshIfOpen() if visitPanel.isOpen then buildVisit() end end
+	local function watch(p)
+		p:GetAttributeChangedSignal("ZooLikes"):Connect(refreshIfOpen)
+		refreshIfOpen()
+	end
+	for _, p in ipairs(Players:GetPlayers()) do watch(p) end
+	Players.PlayerAdded:Connect(watch)
+	Players.PlayerRemoving:Connect(function() task.defer(refreshIfOpen) end)
+	StateEvent.OnClientEvent:Connect(function() task.defer(refreshIfOpen) end)
+	Localization.Changed:Connect(refreshIfOpen)
 end)()

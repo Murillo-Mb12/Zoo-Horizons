@@ -8,6 +8,8 @@ local Zoo = ReplicatedStorage:WaitForChild("Zoo")
 local Config = require(Zoo:WaitForChild("Config"))
 local Happiness = require(script.Parent:WaitForChild("Happiness"))
 local Data = require(script.Parent:WaitForChild("Data"))
+local Badges = require(script.Parent:WaitForChild("BadgeManager"))
+local Leaderboards = require(script.Parent:WaitForChild("Leaderboards"))
 local Builders = require(Zoo:WaitForChild("Builders"))
 local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
@@ -49,6 +51,12 @@ local function setSign(plot, text)
 		local g = plot.SignBeam:FindFirstChild(name)
 		if g then g.Text.Text = text end
 	end
+end
+
+local function updateGateSign(s)
+	local likes = tonumber(s.data.likes) or 0
+	setSign(s.plot, string.format("%s's Zoo  ❤️ %d", s.player.DisplayName, likes))
+	s.player:SetAttribute("ZooLikes", likes)
 end
 
 local function clearPlot(plot)
@@ -151,6 +159,9 @@ local function snapshot(s)
 		incomePerSec = s.incomePerSec or 0,
 		settings = data.settings,
 		expansions = data.expansions,
+		likes = data.likes or 0,
+		likesGiven = data.likesGiven,
+		today = math.floor(os.time() / 86400),
 		quests = data.quests,
 		dex = data.dex,
 		luckUntil = data.luckUntil,
@@ -381,6 +392,7 @@ local function dexRecord(s, animal)
 	entry[animal.mutation or "Normal"] = true
 	for _, w in ipairs(animal.weather or {}) do entry[w] = true end
 	s.data.dex[animal.species] = entry
+	Badges.CheckBiomes(s.player, s.data, Config)
 end
 
 -- ao entrar: quanto o zoo rendeu desde o último save (teto de 6 h, 50% da renda)
@@ -615,6 +627,37 @@ function Actions.ClaimQuest(s, args)
 	return true, msg
 end
 
+-- Visitar zoológicos: só jogadores conectados neste servidor; curtida 1 vez por dia por zoológico
+local function today() return math.floor(os.time() / 86400) end
+
+local function targetSession(args)
+	local uid = tonumber(args.userId)
+	local target = uid and Players:GetPlayerByUserId(uid)
+	return target and sessions[target], target
+end
+
+function Actions.Visit(s, args)
+	local t = targetSession(args)
+	if not t or not t.plot then return false, "This player left the server" end
+	if t == s then teleportHome(s.player) return true end
+	teleportTo(s.player, t.plot.Entrance.CFrame * CFrame.new(0, 3, 0))
+	return true, string.format("Visiting %s's zoo!", t.player.DisplayName)
+end
+
+function Actions.Like(s, args)
+	local t, target = targetSession(args)
+	if not t then return false, "This player left the server" end
+	if t == s then return false, "You can't like your own zoo" end
+	local key = tostring(target.UserId)
+	if s.data.likesGiven[key] == today() then return false, "You already liked this zoo today" end
+	s.data.likesGiven[key] = today()
+	t.data.likes = (tonumber(t.data.likes) or 0) + 1
+	t.dirty = true
+	updateGateSign(t)
+	Notify:FireClient(target, { kind = "liked", name = s.player.DisplayName, likes = t.data.likes })
+	return true, string.format("You liked %s's zoo!", target.DisplayName)
+end
+
 function Actions.GoHome(s)
 	teleportHome(s.player)
 	return true
@@ -640,6 +683,8 @@ Request.OnServerInvoke = function(player, action, args)
 	end
 	if ok then
 		s.dirty = true
+		if action == "Adopt" then Badges.Award(player, "FirstAdoption") end
+		if action == "PlaceEnclosure" then Badges.Award(player, "FirstHabitat") end
 		sendState(player)
 		-- compras (sobretudo raras) são salvas logo, sem esperar o autosave
 		if action == "Adopt" or action == "PutAnimal" then
@@ -877,6 +922,7 @@ local function saveSession(player)
 	s.dirty = false
 	if not Data.Save(player.UserId, s.data) then s.dirty = true end
 	s.lastWrite = os.clock()
+	Leaderboards.Submit(player, s.data)
 	s.saving = false
 end
 
@@ -896,6 +942,18 @@ local function onPlayerAdded(player)
 	applyGates(s) -- portões das alas conforme o save
 	ensureQuests(s)
 	computeOffline(s)
+	-- curtidas: total recebido e quem eu curti hoje (o resto é descartado)
+	s.data.likes = math.max(0, math.floor(tonumber(s.data.likes) or 0))
+	local given = {}
+	if type(s.data.likesGiven) == "table" then
+		for k, v in pairs(s.data.likesGiven) do
+			if v == math.floor(os.time() / 86400) then given[tostring(k)] = v end
+		end
+	end
+	s.data.likesGiven = given
+	updateGateSign(s)
+	Leaderboards.Track(player, s.data)
+	Badges.CheckData(player, s.data, Config)
 	player.CharacterAdded:Connect(function()
 		task.wait(0.2)
 		teleportHome(player)
@@ -915,6 +973,9 @@ Players.PlayerRemoving:Connect(function(player)
 	if not s then return end
 	if shuttingDown then return end -- o BindToClose cuida do save
 	saveSession(player)
+	Leaderboards.Submit(player, s.data, true)
+	Leaderboards.Remove(player)
+	Badges.Forget(player)
 	sessions[player] = nil
 	if closeGates then closeGates(s.plot) end
 	releasePlot(s.plot)
@@ -1100,6 +1161,7 @@ task.spawn(function()
 				s.incomeCarry -= whole
 				s.data.coins += whole
 				bumpQuest(s, "earn", whole)
+				if s.data.coins >= Badges.CLUB_COINS then Badges.Award(s.player, "Club100K") end
 				s.dirty = true
 			end
 
@@ -1172,6 +1234,7 @@ local function mutateAnimals()
 				if not table.find(a.weather, W.mutation) and weatherRng:NextNumber() < W.chance * boost then
 					table.insert(a.weather, W.mutation)
 					dexRecord(s, a)
+					Badges.Award(player, "FirstClimateMutation")
 					local am = model and model.Animals:FindFirstChild(a.id)
 					if am then Builders.ApplyWeatherMutation(am, W.mutation) end
 					table.insert(ids, a.id)
@@ -1255,6 +1318,7 @@ local function unlockWing(s, wing)
 	local price = Config.WingPrice(s.data)
 	if not spend(s, price) then return false, string.format("You need %d coins", price) end
 	s.data.expansions[wing] = true
+	Badges.Award(s.player, "FirstWingUnlocked")
 	s.dirty = true
 	s.saveSoon = os.clock() + 3
 	applyGates(s, wing)
